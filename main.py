@@ -1,29 +1,54 @@
-import sys, json
-# BTC Ledger bot: candle trend following with drawdown control.
-# Each candle line gets one hold/buy/sell decision with pct sizing.
-hist={}; pos=None; entry=0.0; step=0; last_trade=-99; pending=None
-def score(h):
-    if len(h)<25: return 0.0
-    fast=sum(h[-8:])/8; slow=sum(h[-24:])/24
-    return fast/slow-1 + 0.5*(h[-1]/h[-25]-1)
-for line in sys.stdin:
-    try: c=json.loads(line)
+"""BTC Ledger bot: relative trend following with drawdown control."""
+import json
+import sys
+
+history = {}
+position = None
+entry_price = 0.0
+step = 0
+last_trade_step = -99
+pending_asset = None
+
+
+def trend_score(prices):
+    if len(prices) < 25:
+        return 0.0
+    fast = sum(prices[-8:]) / 8
+    slow = sum(prices[-24:]) / 24
+    momentum = prices[-1] / prices[-25] - 1
+    return fast / slow - 1 + 0.5 * momentum
+
+
+for raw in sys.stdin:
+    try:
+        candle = json.loads(raw)
     except Exception:
-        print('{"action":"hold"}',flush=True); continue
-    a=c.get("asset"); close=float(c.get("close",0) or 0)
-    if not a or close<=0:
-        print('{"action":"hold"}',flush=True); continue
-    hist.setdefault(a,[]).append(close)
-    if pending and pending[0]==a:
-        pos=a; entry=close; pending=None
-    s=score(hist[a]); act={"action":"hold"}
-    if pos==a:
-        if close/entry-1 < -0.02 or s < -0.004:
-            act={"action":"sell","pct":100}; pos=None; last_trade=step
-    elif pos is None and pending is None and step-last_trade>=24 and s>0.001:
-        # only buy the strongest asset seen so far at this step:
-        # require its score to beat every other asset's latest score
-        if all(s>=score(h) for x,h in hist.items() if x!=a):
-            act={"action":"buy","pct":40}; pending=(a,); last_trade=step
-    print(json.dumps(act,separators=(",",":")),flush=True)
-    if a=="RAY": step+=1
+        print('{"action":"hold"}', flush=True)
+        continue
+    asset = candle.get("asset")
+    close = float(candle.get("close", 0) or 0)
+    if not asset or close <= 0:
+        print('{"action":"hold"}', flush=True)
+        continue
+    history.setdefault(asset, []).append(close)
+    if pending_asset == asset:
+        position = asset
+        entry_price = close
+        pending_asset = None
+    score = trend_score(history[asset])
+    action = {"action": "hold"}
+    if position == asset:
+        if close / entry_price - 1 < -0.02 or score < -0.004:
+            action = {"action": "sell", "pct": 100}
+            position = None
+            last_trade_step = step
+    elif position is None and pending_asset is None:
+        if step - last_trade_step >= 24 and score > 0.001:
+            rivals = [trend_score(h) for name, h in history.items() if name != asset]
+            if all(score >= rival for rival in rivals):
+                action = {"action": "buy", "pct": 40}
+                pending_asset = asset
+                last_trade_step = step
+    print(json.dumps(action, separators=(",", ":")), flush=True)
+    if asset == "RAY":
+        step += 1

@@ -1,3 +1,8 @@
 # Strategy
 
-Relative-strength trend following on BTC-quoted 15-minute candles for ETH, SOL and RAY. For each asset the bot compares an 8-candle mean with a 24-candle mean and adds half the 24-candle momentum. It holds at most one position, buys 40% of holdings only in the strongest asset when its score exceeds 0.1%, exits fully on a 2% stop-loss or when the score falls below -0.4%, and waits 24 steps between entries to limit the 0.3% fee churn. The single capped position and stop-loss are there to keep worst drawdown shallow, since the score multiplies final BTC by one minus drawdown. Parameters were checked on the practice window (score about 1.009 BTC, drawdown about 1.5% in a local replay) and kept deliberately mid-range rather than the most aggressive fit.
+For ETH, SOL, and RAY quoted against BTC, compare the 8-candle mean
+with the 24-candle mean and add half of 24-candle momentum.
+Hold at most one position. Buy 40% only in the strongest asset
+when its score exceeds 0.1%. Exit fully on a 2% stop-loss or
+when the score falls below -0.4%. Wait 24 steps between entries
+to limit fee churn and keep drawdown shallow.
